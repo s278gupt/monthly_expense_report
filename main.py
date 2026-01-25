@@ -1,4 +1,5 @@
 import pandas as pd
+import argparse
 from datetime import date
 from pathlib import Path
 
@@ -68,31 +69,51 @@ def load_monthly_data(date):
     return pd.concat(dfs)
 
 
-def process():
-    month_start = date.today().replace(day=1)
-    # Load all transactions for this month
-    all_df = load_monthly_data(month_start)
+def init_args():
+    parser = argparse.ArgumentParser(
+        usage="--agg-only Only aggregate an already processed month's transactions\n --dt Start of month for which to process. By default, processes last month's transactions")
 
-    # Categorize all expenses
-    all_df["Category"] = "RESTAURANTS"
-    all_df["matched_rule"] = False
-    categorize_expenses(all_df)
+    parser.add_argument('--agg-only', action='store_true',
+                        help='Only aggregate an already processed month\'s transactions')
+    parser.add_argument('--dt', type=str,
+                        help='Start of month for which to process yyyy-mm-dd. By default, processes last month\'s transactions')
 
-    uncategorized_transactions = all_df[~all_df["matched_rule"]]
-    if len(uncategorized_transactions) != 0:
-        print(
-            "The following transactions did not match any rules and were categorized as 'Restaurants'. \n \
-            If they should be in a different category, edit the data/category_rules.csv"
-        )
-        print(uncategorized_transactions)
+    return parser.parse_args()
 
-    # Save processed, unaggregated df to CSV
-    output_path = f"{OUTPUT_PATH}/{month_start}-data.csv"
-    print(f"Saving categorized data to {output_path}")
-    all_df.to_csv(output_path)
+
+def process(args):
+    month_start = args.dt if args.dt is not None else date.today().replace(day=1)
+
+    if not args.agg_only:
+        # Load all transactions for this month
+        all_df = load_monthly_data(month_start)
+
+        # Categorize all expenses
+        all_df["Category"] = "RESTAURANTS"
+        all_df["matched_rule"] = False
+        categorize_expenses(all_df)
+
+        uncategorized_transactions = all_df[~all_df["matched_rule"]]
+        if len(uncategorized_transactions) != 0:
+            print(
+                "The following transactions did not match any rules and were categorized as 'Restaurants'. \n \
+                If they should be in a different category, edit the data/category_rules.csv"
+            )
+            print(uncategorized_transactions)
+
+        # Save processed, unaggregated df to CSV
+        output_path = f"{OUTPUT_PATH}/{month_start}-data.csv"
+        print(f"Saving categorized data to {output_path}")
+        all_df.to_csv(output_path)
+
+    # Load processed data from CSV to df
+    path = Path(f"data/processed/{month_start}-data.csv")
+    print(f"Loading {month_start} categorized expenses from {path}")
+
+    df = pd.read_csv(path)
 
     # Save aggregated df to CSV
-    aggregated_data = aggregate_data(all_df)
+    aggregated_data = aggregate_data(df)
     output_path = f"{OUTPUT_PATH}/{month_start}-aggregated.csv"
     print(f"Saving aggregated data to {output_path}")
     aggregated_data.to_csv(output_path)
@@ -105,4 +126,5 @@ def process():
     )
 
 
-process()
+args = init_args()
+process(args)
